@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fun Money">
+<meta name="theme-color" content="#1a0f1f">
+<title>Fun Money</title>
+<style>
+/* VOICE: calm, minimal
+   IDEA: a wallet that counts down
+   PICTURE: big remaining number + bar
+   COLOUR/TYPE: plum-black, white, rose; system font
+   LAYOUT: one column, floating + */
+:root{color-scheme:dark;--bg:#1a0f1f;--card:#24172b;--line:#3a2a42;--ink:#fff;--soft:#b9a9c6;--rose:#ff8fa3;--dusk:#8f7aa8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) calc(110px + env(safe-area-inset-bottom)) env(safe-area-inset-left)}
+.wrap{max-width:520px;margin:0 auto;padding:24px 20px}
+button,input,textarea{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.top{display:flex;justify-content:space-between;align-items:center;color:var(--soft);font-size:15px}
+.gear{background:none;border:0;width:44px;height:44px;border-radius:12px;cursor:pointer;color:var(--soft);display:grid;place-items:center;margin-right:-10px}
+.left{margin:28px 0 18px;font-weight:200;font-size:clamp(64px,22vw,104px);line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.left.over{color:var(--rose)}
+.bar{height:12px;background:var(--card);border-radius:999px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--rose);border-radius:999px;transition:width .4s ease}
+.meta{display:flex;justify-content:space-between;color:var(--soft);font-size:14px;margin-top:8px;font-variant-numeric:tabular-nums}
+ul{list-style:none;margin:28px 0 0;padding:0}
+li{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+li .n{flex:1;overflow-wrap:anywhere}
+li .d{display:block;color:var(--soft);font-size:13px}
+li .a{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:500}
+.del{background:none;border:0;color:var(--dusk);width:44px;height:44px;border-radius:12px;cursor:pointer;font-size:22px;line-height:1}
+.tag{color:var(--rose)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><span id="month"></span><button class="gear" id="gear" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
+  <div class="left" id="left"></div>
+  <div class="bar"><i id="fill" style="width:0%"></i></div>
+  <div class="meta"><span id="spent"></span><span id="budget"></span></div>
+  <ul id="list"></ul>
+</div>
+
+<style>
+.fab{position:fixed;right:max(20px,env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom));width:68px;height:68px;border-radius:50%;border:0;background:var(--rose);color:#1a0f1f;font-size:38px;line-height:1;cursor:pointer;box-shadow:0 10px 30px rgba(255,143,163,.35)}
+.scrim{position:fixed;inset:0;background:rgba(10,4,14,.6);display:none;align-items:flex-end;justify-content:center;z-index:5}
+.scrim.on{display:flex}
+.sheet{background:var(--card);width:100%;max-width:520px;max-height:88vh;overflow-y:auto;border-radius:22px 22px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom));display:grid;gap:12px;animation:up .2s ease}
+@keyframes up{from{transform:translateY(30px);opacity:0}}
+.sheet h3{margin:0;font-size:20px;font-weight:600}
+.sheet h4{margin:10px 0 0;font-size:14px;font-weight:600;color:var(--soft)}
+.sheet input[type=text],.sheet input:not([type]),.sheet textarea{width:100%;font-size:18px;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--bg);outline:none}
+.sheet textarea{font-size:14px;min-height:80px;resize:vertical}
+.sheet input:focus,.sheet textarea:focus{border-color:var(--rose)}
+.rep{display:flex;gap:12px;align-items:center;cursor:pointer;min-height:44px}
+.rep input{width:24px;height:24px;margin:0;accent-color:var(--rose)}
+.row{display:flex;gap:10px}
+.row button,.btn{flex:1;min-height:50px;border-radius:14px;border:0;cursor:pointer;font-weight:600;background:var(--line)}
+.save{background:var(--rose)!important;color:#1a0f1f}
+.err{color:var(--rose);font-size:14px;min-height:1.2em;margin:0}
+.hist{display:grid;gap:0}
+.hist div{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.hist span:last-child{color:var(--soft)}
+.hist b{font-weight:500}
+.under{color:#9fe3b4}.overc{color:var(--rose)}
+</style>
+<button class="fab" id="fab" aria-label="Add">+</button>
+
+<div class="scrim" id="addScrim">
+  <form class="sheet" id="addForm" autocomplete="off">
+    <input id="name" maxlength="60" placeholder="Name" aria-label="Name">
+    <input id="amt" inputmode="decimal" placeholder="$0.00" aria-label="Amount">
+    <label class="rep"><input type="checkbox" id="rep">Monthly</label>
+    <p class="err" id="err"></p>
+    <div class="row"><button type="button" data-close>Cancel</button><button type="submit" class="save">Add</button></div>
+  </form>
+</div>
+
+<div class="scrim" id="setScrim">
+  <form class="sheet" id="setForm" autocomplete="off">
+    <h3>Settings</h3>
+    <h4>Monthly budget</h4>
+    <input id="bud" inputmode="decimal" aria-label="Monthly budget">
+    <h4>History</h4>
+    <div class="hist" id="hist"></div>
+    <h4>Backup</h4>
+    <div class="row"><button type="button" id="copy">Copy backup</button></div>
+    <textarea id="paste" placeholder="Paste a backup to restore" aria-label="Paste backup"></textarea>
+    <p class="err" id="setErr"></p>
+    <div class="row"><button type="button" data-close>Close</button><button type="submit" class="save">Save</button></div>
+  </form>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const money=n=>(n<0?'-':'')+'$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:Math.abs(n)%1?2:0,maximumFractionDigits:2});
+const mKey=d=>d.getFullYear()+'-'+(d.getMonth()+1);
+const mNum=k=>{const p=String(k).split('-').map(Number);return p[0]*12+p[1]};
+const mName=k=>{const p=String(k).split('-').map(Number);return new Date(p[0],p[1]-1,1).toLocaleDateString('en-US',{month:'short',year:'numeric'})};
+const KEY='funmoney-v1';
+let state={budget:400,items:[],hist:{},gone:[]};
+let ref=null,writing=Promise.resolve();
+
+function norm(s){
+  if(!s||!Array.isArray(s.items))return null;
+  return {budget:typeof s.budget==='number'?s.budget:400,items:s.items,hist:s.hist&&typeof s.hist==='object'?s.hist:{},gone:Array.isArray(s.gone)?s.gone:[]};
+}
+function load(){try{const s=norm(JSON.parse(localStorage.getItem(KEY)));if(s)state=s}catch(e){}}
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}
+  if(ref){const snap=JSON.parse(JSON.stringify(state));writing=writing.then(()=>ref.set(snap)).catch(()=>{})}
+}
+const inMonth=(i,k)=>i.r?mNum(i.m)<=mNum(k):i.m===k;
+
+/* Close out past months: keep a small summary, drop their one-off entries */
+function rollup(){
+  const cur=mKey(new Date()),cn=mNum(cur);
+  const past=new Set(state.items.filter(i=>!i.r&&mNum(i.m)<cn).map(i=>i.m));
+  let changed=false;
+  for(const k of past){
+    if(!state.hist[k]){
+      const list=state.items.filter(i=>inMonth(i,k));
+      state.hist[k]={spent:Math.round(list.reduce((s,i)=>s+i.a,0)*100)/100,budget:state.budget};
+    }
+    changed=true;
+  }
+  if(changed){state.items=state.items.filter(i=>i.r||mNum(i.m)>=cn);save()}
+}
+
+function render(){
+  const cur=mKey(new Date());
+  const items=state.items.filter(i=>inMonth(i,cur)).sort((a,b)=>(b.r?1:0)-(a.r?1:0)||b.t-a.t);
+  const spent=items.reduce((s,i)=>s+i.a,0),left=state.budget-spent;
+  $('month').textContent=new Date().toLocaleDateString('en-US',{month:'long'});
+  $('left').textContent=money(left);
+  $('left').classList.toggle('over',left<0);
+  $('fill').style.width=Math.min(100,state.budget?spent/state.budget*100:0)+'%';
+  $('spent').textContent=money(spent)+' spent';
+  $('budget').textContent='of '+money(state.budget);
+  const ul=$('list');ul.textContent='';
+  for(const i of items){
+    const li=document.createElement('li');
+    const n=document.createElement('span');n.className='n';n.textContent=i.n;
+    const dt=document.createElement('span');dt.className='d';
+    if(i.r){dt.textContent='Monthly';dt.classList.add('tag')}
+    else dt.textContent=new Date(i.t).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+    n.append(dt);
+    const a=document.createElement('span');a.className='a';a.textContent=money(i.a);
+    const x=document.createElement('button');x.className='del';x.textContent='×';x.setAttribute('aria-label','Remove '+i.n);
+    x.addEventListener('click',()=>{
+      if(x.dataset.sure){state.items=state.items.filter(z=>z.id!==i.id);state.gone.push(i.id);state.gone=state.gone.slice(-200);save();render()}
+      else{x.dataset.sure=1;x.textContent='✓';x.style.color='var(--rose)';setTimeout(()=>{if(x.isConnected){delete x.dataset.sure;x.textContent='×';x.style.color=''}},2500)}
+    });
+    li.append(n,a,x);ul.append(li);
+  }
+}
+
+function renderHist(){
+  const h=$('hist');h.textContent='';
+  const keys=Object.keys(state.hist).sort((a,b)=>mNum(b)-mNum(a));
+  if(!keys.length){const d=document.createElement('div');d.textContent='—';h.append(d);return}
+  for(const k of keys){
+    const r=state.hist[k],diff=r.budget-r.spent;
+    const d=document.createElement('div');
+    const l=document.createElement('span');l.textContent=mName(k);
+    const v=document.createElement('span');
+    const b=document.createElement('b');b.textContent=money(r.spent);
+    const s=document.createElement('span');s.className=diff>=0?'under':'overc';s.textContent=' '+(diff>=0?money(diff)+' under':money(-diff)+' over');
+    v.append(b,' of '+money(r.budget),s);
+    d.append(l,v);h.append(d);
+  }
+}
+
+function show(id){document.querySelectorAll('.err').forEach(e=>e.textContent='');$(id).classList.add('on')}
+function hide(){document.querySelectorAll('.scrim').forEach(s=>s.classList.remove('on'))}
+document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',hide));
+document.querySelectorAll('.scrim').forEach(s=>s.addEventListener('click',e=>{if(e.target===s)hide()}));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hide()});
+const num=v=>parseFloat(String(v).replace(/[$,\s]/g,''));
+
+$('fab').addEventListener('click',()=>{$('name').value='';$('amt').value='';$('rep').checked=false;show('addScrim');setTimeout(()=>$('name').focus(),50)});
+$('addForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const amt=num($('amt').value);
+  if(!(amt>0)||!isFinite(amt)){$('err').textContent='Enter an amount';return}
+  const t=Date.now();
+  const it={id:t+'-'+Math.random().toString(36).slice(2,7),n:$('name').value.trim()||'Untitled',a:Math.round(amt*100)/100,t,m:mKey(new Date(t))};
+  if($('rep').checked)it.r=true;
+  state.items.push(it);save();render();hide();
+});
+
+$('gear').addEventListener('click',()=>{$('bud').value=state.budget;$('paste').value='';renderHist();show('setScrim')});
+$('copy').addEventListener('click',async()=>{
+  const txt=JSON.stringify({budget:state.budget,items:state.items,hist:state.hist});
+  try{await navigator.clipboard.writeText(txt);$('copy').textContent='Copied'}
+  catch(e){$('paste').value=txt;$('paste').select();$('copy').textContent='Select all and copy'}
+  setTimeout(()=>$('copy').textContent='Copy backup',2500);
+});
+$('setForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const p=$('paste').value.trim();
+  if(p){
+    let s=null;try{s=norm(JSON.parse(p))}catch(err){}
+    if(!s){$('setErr').textContent='That backup didn\'t work';return}
+    state=s;rollup();
+  }else{
+    const b=num($('bud').value);
+    if(!(b>=0)||!isFinite(b)){$('setErr').textContent='Enter a budget';return}
+    state.budget=Math.round(b*100)/100;
+  }
+  save();render();hide();
+});
+
+load();rollup();render();
+
+/* If opened inside Claude, also sync to the account. Works fine without it. */
+(async()=>{
+  try{
+    if(typeof claude==='undefined'||!claude.use)return;
+    const db=await claude.use('db');const user=await claude.use('user');
+    if(!db||!user)return;
+    const id=await user.id();if(!id)return;
+    const r=db.doc('data/users/'+id+'/state');
+    const snap=await r.get();
+    const d=norm(snap&&typeof snap.data==='function'?snap.data():snap);
+    if(d){
+      const gone=new Set(d.gone.concat(state.gone));
+      const seen=new Set(d.items.map(i=>i.id));
+      state={budget:d.budget,items:d.items.concat(state.items.filter(i=>!seen.has(i.id))).filter(i=>!gone.has(i.id)),hist:Object.assign({},state.hist,d.hist),gone:[...gone].slice(-200)};
+      rollup();render();
+    }
+    ref=r;save();
+  }catch(e){}
+})();
+}
+</script>
+</body>
+</html>
