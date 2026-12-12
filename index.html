@@ -34,6 +34,9 @@ li .d{display:block;color:var(--soft);font-size:13px}
 li .a{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:500}
 .del{background:none;border:0;color:var(--dusk);width:44px;height:44px;border-radius:12px;cursor:pointer;font-size:22px;line-height:1}
 .tag{color:var(--rose)}
+[hidden]{display:none!important}
+.pot{background:none;border:0;padding:10px 0;margin-top:4px;color:#9fe3b4;font-size:14px;cursor:pointer;min-height:44px;font-variant-numeric:tabular-nums}
+.pot.neg{color:var(--rose)}
 </style>
 </head>
 <body>
@@ -42,6 +45,7 @@ li .a{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:500}
   <div class="left" id="left"></div>
   <div class="bar"><i id="fill" style="width:0%"></i></div>
   <div class="meta"><span id="spent"></span><span id="budget"></span></div>
+  <button class="pot" id="pot" hidden></button>
   <ul id="list"></ul>
 </div>
 
@@ -62,6 +66,7 @@ li .a{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:500}
 .row button,.btn{flex:1;min-height:50px;border-radius:14px;border:0;cursor:pointer;font-weight:600;background:var(--line)}
 .save{background:var(--rose)!important;color:#1a0f1f}
 .err{color:var(--rose);font-size:14px;min-height:1.2em;margin:0}
+.tot{font-size:36px;font-weight:200;font-variant-numeric:tabular-nums;line-height:1.1}
 .hist{display:grid;gap:0}
 .hist div{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
 .hist span:last-child{color:var(--soft)}
@@ -75,9 +80,19 @@ li .a{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:500}
     <input id="name" maxlength="60" placeholder="Name" aria-label="Name">
     <input id="amt" inputmode="decimal" placeholder="$0.00" aria-label="Amount">
     <label class="rep"><input type="checkbox" id="rep">Monthly</label>
+    <label class="rep" id="fromWrap" hidden><input type="checkbox" id="from">From unspent</label>
     <p class="err" id="err"></p>
     <div class="row"><button type="button" data-close>Cancel</button><button type="submit" class="save">Add</button></div>
   </form>
+</div>
+
+<div class="scrim" id="potScrim">
+  <div class="sheet">
+    <h3>Unspent</h3>
+    <div class="tot" id="potBig"></div>
+    <ul class="hist" id="potList" style="margin:0"></ul>
+    <div class="row"><button type="button" data-close>Close</button></div>
+  </div>
 </div>
 
 <div class="scrim" id="setScrim">
@@ -103,12 +118,12 @@ const mKey=d=>d.getFullYear()+'-'+(d.getMonth()+1);
 const mNum=k=>{const p=String(k).split('-').map(Number);return p[0]*12+p[1]};
 const mName=k=>{const p=String(k).split('-').map(Number);return new Date(p[0],p[1]-1,1).toLocaleDateString('en-US',{month:'short',year:'numeric'})};
 const KEY='funmoney-v1';
-let state={budget:400,items:[],hist:{},gone:[]};
+let state={budget:400,items:[],hist:{},gone:[],used:[]};
 let ref=null,writing=Promise.resolve();
 
 function norm(s){
   if(!s||!Array.isArray(s.items))return null;
-  return {budget:typeof s.budget==='number'?s.budget:400,items:s.items,hist:s.hist&&typeof s.hist==='object'?s.hist:{},gone:Array.isArray(s.gone)?s.gone:[]};
+  return {budget:typeof s.budget==='number'?s.budget:400,items:s.items,hist:s.hist&&typeof s.hist==='object'?s.hist:{},gone:Array.isArray(s.gone)?s.gone:[],used:Array.isArray(s.used)?s.used:[]};
 }
 function load(){try{const s=norm(JSON.parse(localStorage.getItem(KEY)));if(s)state=s}catch(e){}}
 function save(){
@@ -142,6 +157,7 @@ function render(){
   $('fill').style.width=Math.min(100,state.budget?spent/state.budget*100:0)+'%';
   $('spent').textContent=money(spent)+' spent';
   $('budget').textContent='of '+money(state.budget);
+  renderPot();
   const ul=$('list');ul.textContent='';
   for(const i of items){
     const li=document.createElement('li');
@@ -159,6 +175,34 @@ function render(){
     li.append(n,a,x);ul.append(li);
   }
 }
+
+function potTotal(){
+  const h=Object.values(state.hist).reduce((s,r)=>s+(r.budget-r.spent),0);
+  return Math.round((h-state.used.reduce((s,i)=>s+i.a,0))*100)/100;
+}
+function renderPot(){
+  const has=Object.keys(state.hist).length>0,p=potTotal();
+  $('pot').hidden=!has;
+  $('pot').textContent=money(p)+' unspent';
+  $('pot').classList.toggle('neg',p<0);
+  $('potBig').textContent=money(p);
+  const ul=$('potList');ul.textContent='';
+  for(const i of state.used.slice().sort((a,b)=>b.t-a.t)){
+    const li=document.createElement('li');
+    const n=document.createElement('span');n.className='n';n.textContent=i.n;
+    const dt=document.createElement('span');dt.className='d';dt.textContent=new Date(i.t).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});n.append(dt);
+    const a=document.createElement('span');a.className='a';a.textContent='-'+money(i.a);
+    const x=document.createElement('button');x.className='del';x.textContent='×';x.setAttribute('aria-label','Remove '+i.n);
+    x.addEventListener('click',()=>{
+      if(x.dataset.sure){state.used=state.used.filter(z=>z.id!==i.id);state.gone.push(i.id);state.gone=state.gone.slice(-200);save();render()}
+      else{x.dataset.sure=1;x.textContent='✓';x.style.color='var(--rose)';setTimeout(()=>{if(x.isConnected){delete x.dataset.sure;x.textContent='×';x.style.color=''}},2500)}
+    });
+    li.append(n,a,x);ul.append(li);
+  }
+}
+$('pot').addEventListener('click',()=>{renderPot();show('potScrim')});
+$('rep').addEventListener('change',()=>{if($('rep').checked)$('from').checked=false});
+$('from').addEventListener('change',()=>{if($('from').checked)$('rep').checked=false});
 
 function renderHist(){
   const h=$('hist');h.textContent='';
@@ -183,20 +227,20 @@ document.querySelectorAll('.scrim').forEach(s=>s.addEventListener('click',e=>{if
 document.addEventListener('keydown',e=>{if(e.key==='Escape')hide()});
 const num=v=>parseFloat(String(v).replace(/[$,\s]/g,''));
 
-$('fab').addEventListener('click',()=>{$('name').value='';$('amt').value='';$('rep').checked=false;show('addScrim');setTimeout(()=>$('name').focus(),50)});
+$('fab').addEventListener('click',()=>{$('name').value='';$('amt').value='';$('rep').checked=false;$('from').checked=false;$('fromWrap').hidden=!Object.keys(state.hist).length;show('addScrim');setTimeout(()=>$('name').focus(),50)});
 $('addForm').addEventListener('submit',e=>{
   e.preventDefault();
   const amt=num($('amt').value);
   if(!(amt>0)||!isFinite(amt)){$('err').textContent='Enter an amount';return}
   const t=Date.now();
   const it={id:t+'-'+Math.random().toString(36).slice(2,7),n:$('name').value.trim()||'Untitled',a:Math.round(amt*100)/100,t,m:mKey(new Date(t))};
-  if($('rep').checked)it.r=true;
-  state.items.push(it);save();render();hide();
+  if($('from').checked){delete it.m;state.used.push(it)}
+  else{if($('rep').checked)it.r=true;state.items.push(it)}save();render();hide();
 });
 
 $('gear').addEventListener('click',()=>{$('bud').value=state.budget;$('paste').value='';renderHist();show('setScrim')});
 $('copy').addEventListener('click',async()=>{
-  const txt=JSON.stringify({budget:state.budget,items:state.items,hist:state.hist});
+  const txt=JSON.stringify({budget:state.budget,items:state.items,hist:state.hist,used:state.used});
   try{await navigator.clipboard.writeText(txt);$('copy').textContent='Copied'}
   catch(e){$('paste').value=txt;$('paste').select();$('copy').textContent='Select all and copy'}
   setTimeout(()=>$('copy').textContent='Copy backup',2500);
@@ -231,7 +275,8 @@ load();rollup();render();
     if(d){
       const gone=new Set(d.gone.concat(state.gone));
       const seen=new Set(d.items.map(i=>i.id));
-      state={budget:d.budget,items:d.items.concat(state.items.filter(i=>!seen.has(i.id))).filter(i=>!gone.has(i.id)),hist:Object.assign({},state.hist,d.hist),gone:[...gone].slice(-200)};
+      const useen=new Set(d.used.map(i=>i.id));
+      state={used:d.used.concat(state.used.filter(i=>!useen.has(i.id))).filter(i=>!gone.has(i.id)),budget:d.budget,items:d.items.concat(state.items.filter(i=>!seen.has(i.id))).filter(i=>!gone.has(i.id)),hist:Object.assign({},state.hist,d.hist),gone:[...gone].slice(-200)};
       rollup();render();
     }
     ref=r;save();
